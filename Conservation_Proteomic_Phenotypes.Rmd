@@ -1,0 +1,1123 @@
+---
+title: "Long-term conservation and variability of human proteomic phenotype signatures in the KORA study"
+  
+author: "Markéta Fuchs, Jonathan Adam, Birgit Linkohr, Juliane Maushagen, Aiman Farzeen, Sapna Sharma, Moritz von Scheidt, Jens Wiehler, Thomas Skurk, Heribert Schunkert, Annette Peters, Harald Grallert, Karsten Suhre"
+
+date: "2026-12-01"
+output: 
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+toc-title: "Table of Contents"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Data Preparation
+
+The analysis was performed on QCed proteomics data for each KORA pair: S4-F4 (7 years interval), F4-FF4 (7 years interval), S4-FF4 (14 years interval). For each pair, two separate datasets need to be prepared where e.g., S4 and F4. Both datasets are formed in the following way: 2004 rows are preselected participants of KORA for each timepoint, 842 columns represent 842 QCed KORA proteins.
+
+For this example code, the analysis is performed for KORA pair S4-F4. The similar code was subsequently used for all other analysis e.g. KORA F4-FF4, KORA S4-FF4. After SEX, AGE separation the same code was always used with necessary modifications (e.g., KORA S4 women x KORA F4 women etc.)
+
+# Conservation Analysis
+
+
+## Longitudinal Conservation of Proteomic Phenotypes in KORA S4-F4
+
+Calculation of the initial matrix with both INTRA- and INTER-correlations for KORA S4-F4.
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Number of patients
+num_patients <- nrow(S4)
+
+# Initialize a matrix to store the longitudinal inter-correlations (INTRA AND INTER)
+longitudinal_correlations <- matrix(NA, nrow = num_patients, ncol = num_patients)
+
+#Faster Possibility of Run providing same results:
+longitudinal_correlations <- cor(t(S4),t(F4))
+
+
+# OR SLOWER possibility: Loop through each patient - correlation
+for (i in 1:num_patients) {
+  proteotype_i <- as.numeric(S4[i,])  # Exclude the first column (ID) if necessary
+  
+  # Loop through each patient at the second time point
+  for (j in 1:num_patients) {
+    proteotype_j <- as.numeric(F4[j,])  # Exclude the first column (ID)
+    
+    # Calculate the Pearson correlation between proteomic phenotypes of different individuals
+    longitudinal_correlations[i, j] <- cor(proteotype_i, proteotype_j)
+  }
+}
+
+# Print the longitudinal correlations matrix
+View(longitudinal_correlations)
+```
+
+
+Creating RANK: Ranking the INTRA-correlation value of a specific row relative to the INTER-correlations within the same row.
+
+
+```{r, eval = FALSE, echo = TRUE}
+row_ranks <- matrix(NA, nrow = num_patients, ncol = num_patients)
+diagonal_ranks <- numeric(num_patients)
+
+for (i in 1:num_patients) {
+  # Rank the values in the current row
+  row_values <- longitudinal_correlations[i, ]
+  row_ranks[i, ] <- rank(-row_values)  # Rank in descending order
+  
+  # Extract rank for the diagonal element
+  diagonal_ranks[i] <- row_ranks[i, i]
+}
+
+# The summary of diagonal_ranks
+summary(diagonal_ranks)
+print(diagonal_ranks)
+```
+
+
+Calculate the Conservation Index (CI) from diagonal ranks:
+
+
+```{r, eval = FALSE, echo = TRUE}
+num_patients <- length(diagonal_ranks)
+cons_ind <- numeric(num_patients)
+
+for (i in 1:num_patients) {
+  # Calculate the conservation index
+  rank_i <- diagonal_ranks[i]
+  cons_ind[i] <- 1 - ((rank_i - 1) / (num_patients - 1))
+}
+
+# If you want the summary of cons_ind
+summary(cons_ind)
+print(cons_ind)
+```
+
+
+Plot Conservation Index:
+
+
+```{r, eval = FALSE, echo = TRUE}
+sorted_data <- sort(cons_ind)
+cons_ind_order <- seq_along(sorted_data)
+sorted_df <- data.frame(cons_ind_order, sorted_data)
+
+# Create the ggplot with thinner and grey points
+CI <- ggplot(sorted_df, aes(x = cons_ind_order, y = sorted_data)) +
+  geom_point(color = "grey28", size = 1) +  # Adjust size and color here
+  labs(x = "Subject Order on Conservation Index",
+       y = "Proteotype Conservation Index",
+       title = "") + # Conservation Index vs. Subject Order
+  theme_minimal() +
+  theme(text=element_text(size=7,  family="sans")) +
+  scale_linetype_manual(name = "Conservation Index", values = "solid", breaks = "Conservation Index", labels = c("Conservation Index")) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") + # Add horizontal line at y = 0
+  theme(text=element_text(size=7,  family="sans"))
+
+CI
+
+
+# Create a histogram of the cons_ind to check the distributions of cons_ind values
+hist(cons_ind, breaks = 20, xlab = "Conservation Index", 
+     main = "Distribution of Conservation Index")
+```
+
+
+Check which values of indexed are bigger than 0.7 or = 1 etc.
+
+
+```{r, eval = FALSE, echo = TRUE}
+#Selection of indexes bigger than 0.7 or = 1 etc. 
+index07 <- as.numeric(sum(cons_ind > 0.7))
+index07 <- as.numeric(sum(cons_ind >= 1))
+```
+
+
+Subsequently, extract the diagonal values from the longitudinal_correlations (INTRA-correlations) OR Calculate the INTRA-proteotype correlations in the following way:
+
+
+```{r, eval = FALSE, echo = TRUE}
+intra_correlations <- numeric(nrow(S4))
+
+for (i in 1:nrow(S4)) {
+  proteotype_t1 <- as.numeric(S4[i, ])  # Exclude the first column (ID or patient identifier)
+  proteotype_t2 <- as.numeric(F4[i, ])
+  
+  # Calculate Pearson correlation between proteomic phenotypes at t1 and t2
+  intra_correlations[i] <- cor(proteotype_t1, proteotype_t2)
+}
+
+# Print the intra-proteotype correlations
+print(intra_correlations)
+summary(intra_correlations)
+
+```
+
+
+Plot only the INTRA-Correlations:
+```{r, eval = FALSE, echo = TRUE}
+# Set the theme to use Arial font with a size of 7pt for all text
+theme_set(theme_minimal(base_family = "Arial", base_size = 7))
+
+# Create a ggplot object
+plot1 <- ggplot(data.frame(Correlation = intra_correlations), aes(x = Correlation)) +
+  geom_histogram(binwidth = 0.1, fill = "violetred2", color = "black") +
+  geom_vline(aes(xintercept = median(Correlation)), color = "grey15", linetype = "dashed", size = 1) +
+  labs(x = "Subject Correlations", y = "Frequency") +
+  theme(
+    text = element_text(family = "sans", size = 7)  # Set font size to 7pt
+  ) +
+  ggtitle("")  # Inter-Correlations Histogram
+
+plot1
+```
+
+
+Remove the diagonal "INTRA-correlation" values from the longitudinal_correlations in order to obtain INTER-correlations matrix only:
+
+
+```{r, eval = FALSE, echo = TRUE}
+diag(longitudinal_correlations)=NA
+
+#Having now NAs in the dataset and drop the values for the graphs
+summary(longitudinal_correlations) #here for all columns separately
+
+# Calculate the overall median for all values in the dataframe
+overall_median <- median(unlist(longitudinal_correlations), na.rm = TRUE)
+
+# Print the overall median
+print(overall_median)
+```
+
+
+Plot only the INTER-correlations:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a ggplot object
+hist_data <- longitudinal_correlations[!is.na(longitudinal_correlations)]
+inter_vector <- as.vector(hist_data)
+
+plot2 <- ggplot(data.frame(Correlation = inter_vector), aes(x = Correlation)) +
+  geom_histogram(binwidth = 0.1, fill = "steelblue", color = "black") +
+  geom_vline(aes(xintercept = median(Correlation)), color = "grey15", linetype = "dashed", size = 1) +
+  labs(x = "Subject Correlations", y = "Frequency") +
+  theme(
+    text = element_text(family = "sans", size = 7)  # Set font size to 7pt
+  ) +
+  ggtitle("")  # Inter-Correlations Histogram
+
+plot2
+```
+
+
+Create a Density plot combination of INTRA- and INTER-correlations:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Combine all values into a single vector
+all_values <- c(unlist(longitudinal_correlations), intra_correlations)
+
+
+# Set the theme to use Arial font with a size of 7pt for all text
+theme_set(theme_minimal(base_family = "Arial", base_size = 7))
+
+# Create a density plot with ggplot2
+DP1 <- ggplot() +
+  geom_density(aes(x = all_values, fill = "Inter Correlations Proteotypes"), alpha = 0.5) +
+  geom_density(data = data.frame(values = intra_correlations), aes(x = values, fill = "Intra Correlations Proteotypes"), alpha = 0.5) +
+  labs(title = "",
+       x = "Subject Correlations",
+       y = "Density") +
+  scale_fill_manual(values = c("Inter Correlations Proteotypes" = "steelblue", "Intra Correlations Proteotypes" = "violetred2")) +
+  theme(legend.position = "none") +
+  theme(text=element_text(size= 7,  family="sans"))
+
+
+DP1
+
+ggsave("DP1_small.pdf", plot = DP1, width = 7.84, height = 5.23, units = "cm", dpi = 900)
+ggsave("DP1_small.svg", plot = DP1, width = 7.84, height = 5.23, units = "cm", dpi = 900, device = "svg")
+```
+
+
+Plot both INTRA- and INTER-correlations:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# First distribution
+hist(intra_correlations, breaks=20, xlim=c(-1,1),ylim = c(0, 300), col=rgb(1,0,0,0.5), xlab="Subject Correlations", 
+     ylab="Frequency", main="Proteotype pairwise longitudinal inter correlations versus intra correlations distributions between KORA S4 and F4. " )
+
+# Second with add=T to plot on top
+hist(inter_vector, breaks=20, xlim=c(-1,1),ylim = c(0, 100), col=rgb(0,0,1,0.5), add=T)
+
+# Add legend
+legend("topright", legend=c("intra_correlations","inter_correlations"), col=c(rgb(1,0,0,0.5), 
+                                                                              rgb(0,0,1,0.5)), pt.cex=2, pch=15 )
+```
+
+
+
+## Longitudinal Conservation of Proteins in KORA S4-F4
+
+Calculation of the initial matrix with both INTRA- and INTER-correlations for KORA S4-F4 proteins.
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Number of patients
+num_patients_proteins <- ncol(S4)
+
+
+# Initialize a matrix to store the longitudinal inter-correlations (INTRA AND INTER) for proteins
+intra_inter_proteins <- matrix(NA, nrow = num_patients_proteins, ncol = num_patients_proteins)
+
+# Loop through each column at the first time point
+for (i in 1:num_patients_proteins) {
+  proteotype_i <- as.numeric(S4[,i])  # Exclude the first column (ID)
+  
+  # Loop through each patient at the second time point
+  for (j in 1:num_patients_proteins) {
+    proteotype_j <- as.numeric(F4[,j])  # Exclude the first column (ID)
+    
+    # Calculate the Pearson correlation between proteomic phenotypes of different individuals
+    intra_inter_proteins[i, j] <- cor(proteotype_i, proteotype_j)
+  }
+}
+
+# Print the longitudinal correlations matrix - INTRA-correlations are again diagonal values, INTER-correlations are non-diagonal values
+View(intra_inter_proteins)
+```
+
+
+Creating RANK for proteins: Ranking the INTRA-correlation value of a specific row relative to the INTER-correlations within the same row.
+
+
+```{r, eval = FALSE, echo = TRUE}
+row_ranks_proteins <- matrix(NA, nrow = num_patients_proteins, ncol = num_patients_proteins)
+diagonal_ranks_proteins <- numeric(num_patients_proteins)
+
+for (i in 1:num_patients_proteins) {
+  # Rank the values in the current row
+  row_values <- intra_inter_proteins[i, ]
+  row_ranks_proteins[i, ] <- rank(-row_values)  # Rank in descending order
+  
+  # Extract rank for the diagonal element
+  diagonal_ranks_proteins[i] <- row_ranks_proteins[i, i]
+}
+
+# The summary of diagonal_ranks
+summary(diagonal_ranks_proteins)
+print(diagonal_ranks_proteins)
+#diagonal_ranks <- data.frame(diagonal_ranks)
+```
+
+
+Calculate the conservation index (CI) from diagonal ranks:
+
+
+```{r, eval = FALSE, echo = TRUE}
+num_patients_proteins <- length(diagonal_ranks_proteins)
+cons_ind_proteins <- numeric(num_patients_proteins)
+
+for (i in 1:num_patients_proteins) {
+  # Calculate the conservation index
+  rank_i <- diagonal_ranks_proteins[i]
+  cons_ind_proteins[i] <- 1 - ((rank_i - 1) / (num_patients_proteins - 1))
+}
+
+# If you want the summary of cons_ind
+summary(cons_ind_proteins)
+print(cons_ind_proteins)
+```
+
+
+Check which values of indexed are bigger than 0.7 or = 1 etc.
+
+
+```{r, eval = FALSE, echo = TRUE}
+#Selection of indexes bigger than 0.7 or = 1 etc. 
+index07 <- as.numeric(sum(cons_ind_proteins > 0.7))
+index07 <- as.numeric(sum(cons_ind_proteins >= 1))
+```
+
+
+Plot the Conservation index (CI) for proteins:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a data frame with the sorted data and corresponding order
+sorted_data2 <- sort(cons_ind_proteins)
+cons_ind_order2 <- seq_along(sorted_data2)
+sorted_df2 <- data.frame(cons_ind_order2, sorted_data2)
+
+
+# Create the ggplot with thinner and grey points
+CI_proteins <- ggplot(sorted_df2, aes(x = cons_ind_order2, y = sorted_data2)) +
+  geom_point(color = "grey28", size = 1) +  # Adjust size and color here
+  labs(x = "Proteins Order on Conservation Index",
+       y = "Protein Conservation Index",
+       title = "") +
+  theme(text=element_text(size= 7,  family="sans")) +
+  theme(legend.position = "top") +
+  scale_linetype_manual(name = "Conservation Index", values = "solid", breaks = "Conservation Index", labels = c("Conservation Index")) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black")  # Add horizontal line at y = 0
+
+CI_proteins
+
+
+ggsave("CI_proteins_small.pdf", plot = CI_proteins, width = 7.9, height = 7.04, units = "cm", dpi = 900)
+ggsave("CI_proteins_small.svg", plot = CI_proteins, width = 7.9, height = 7.04, units = "cm", dpi = 900, device = "svg")
+```
+
+
+Extract the diagonal values from the intra_inter_proteins (--> INTRA-correlations):
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Calculate the INTRA-correlations of proteins
+intra_correlations_proteins <- numeric(ncol(S4))
+
+for (i in 1:ncol(S4)) {
+  proteotype_t1_p <- as.numeric(S4[,i])  # Exclude the first column (ID or patient identifier)
+  proteotype_t2_p <- as.numeric(F4[,i])
+  
+  # Calculate Pearson correlation between proteomic phenotypes at t1 and t2
+  intra_correlations_proteins[i] <- cor(proteotype_t1_p, proteotype_t2_p)
+}
+
+# Print the intra-proteotype correlations
+print(intra_correlations_proteins)
+summary(intra_correlations_proteins)
+```
+
+
+Plot only the INTRA-correlations of proteins in KORA S4-F4:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a ggplot object
+plot1_p <- ggplot(data.frame(Correlation = intra_correlations_proteins), aes(x = Correlation)) +
+  geom_histogram(binwidth = 0.1, fill = "#E9967A", color = "black", breaks = seq(-0.2, 1, by = 0.1)) +
+  geom_vline(aes(xintercept = median(Correlation)), color = "grey15", linetype = "dashed", size = 1) +
+  labs(x = "Protein Correlations", y = "Frequency") +
+  ggtitle("") + # Intra-Correlations Histogram - Proteins
+  theme(
+    axis.title.x = element_text(family = "sans", size = 7),  # Apply "sans" font to X-axis title
+    axis.title.y = element_text(family = "sans", size = 7),  # Apply "sans" font to Y-axis title
+    axis.text.x = element_text(family = "sans", size = 7),   # Apply "sans" font to X-axis text
+    axis.text.y = element_text(family = "sans", size = 7)    # Apply "sans" font to Y-axis text
+  ) #Intra-Correlations Histogram - Proteins
+
+plot1_p
+
+#Kernel Density Estimate 
+ggplot(data.frame(Correlation = intra_correlations_proteins), mapping = aes(x = Correlation)) +
+  geom_density(fill = "#E9967A", alpha = 0.6)
+```
+
+
+Remove the diagonal INTRA-correlations values in order to obtain INTER-correlations matrix only (from intra_inter_proteins):
+
+
+```{r, eval = FALSE, echo = TRUE}
+diag(intra_inter_proteins)=NA
+
+#Having now NAs in the dataset and drop the values for the graphs
+summary(intra_inter_proteins)
+
+# Calculate the overall median for all values in the dataframe
+overall_median <- median(unlist(intra_inter_proteins), na.rm = TRUE)
+
+# Print the overall median
+print(overall_median)
+```
+
+
+Plot only the INTER-correlations:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a ggplot object
+hist_data <- intra_inter_proteins[!is.na(intra_inter_proteins)]
+inter_vector <- as.vector(hist_data)
+
+plot2_p <- ggplot(data.frame(Correlation = inter_vector), aes(x = Correlation)) +
+  geom_histogram(binwidth = 0.1, fill = "#6495ED", color = "black", breaks = seq(-0.3, 0.8, by = 0.1)) +
+  geom_vline(aes(xintercept = median(Correlation)), color = "grey15", linetype = "dashed", size = 1) +
+  labs(x = "Protein Correlations", y = "Frequency") +
+  ggtitle("") + #Inter-Correlations Histogram - Proteins
+  theme(
+  axis.title.x = element_text(family = "sans", size = 7),  # Apply "sans" font to X-axis title
+  axis.title.y = element_text(family = "sans", size = 7),  # Apply "sans" font to Y-axis title
+  axis.text.x = element_text(family = "sans", size = 7),   # Apply "sans" font to X-axis text
+  axis.text.y = element_text(family = "sans", size = 7)    # Apply "sans" font to Y-axis text
+) #Intra-Correlations Histogram - Proteins
+
+plot2_p
+```
+
+
+Create Density Plots: Assuming intra_inter_proteins is a dataframe and intra_correlations_proteins is a numeric vector:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Combine all values into a single vector
+all_values_1 <- c(unlist(intra_inter_proteins), intra_correlations_proteins)
+
+# Create a density plot with ggplot2
+DP2 <- ggplot() +
+  geom_density(aes(x = all_values_1, fill = "Inter Correlations Proteins"), alpha = 0.5) +
+  geom_density(data = data.frame(values = intra_correlations_proteins), aes(x = values, fill = "Intra Correlations Proteins"), alpha = 0.5) +
+  labs(
+    title = "",
+    x = "Protein Correlations",
+    y = "Density"
+  ) +
+  scale_fill_manual(values = c("Inter Correlations Proteins" = "#6495ED", "Intra Correlations Proteins" = "#E9967A")) +
+  theme(legend.position = "none") +
+  theme(text=element_text(size= 7,  family="sans"))
+
+
+DP2
+
+
+ggsave("DP2_small.pdf", plot = DP2, width = 7.84, height = 5.23, units = "cm", dpi = 900)
+ggsave("DP2_small.svg", plot = DP2, width = 7.84, height = 5.23, units = "cm", dpi = 900, device = "svg")
+```
+
+
+
+
+
+
+## Longitudinal Conservation of Weighted proteomic phenotypes in KORA S4-F4
+
+Calculate the INTRA-correlations of weighted proteotype. (Repetition) Calculation of the intra_correlations_proteins:
+
+
+```{r, eval = FALSE, echo = TRUE}
+
+intra_correlations_proteins <- numeric(ncol(S4))
+
+for (i in 1:ncol(S4)) {
+  proteotype_t1_p <- as.numeric(S4[,i])  # Exclude the first column (ID or patient identifier)
+  proteotype_t2_p <- as.numeric(F4[,i])
+  
+  # Calculate Pearson correlation between proteomic phenotypes at t1 and t2
+  intra_correlations_proteins[i] <- cor(proteotype_t1_p, proteotype_t2_p)
+}
+
+# Print the INTRA-correlations of proteins
+print(intra_correlations_proteins)
+summary(intra_correlations_proteins)
+
+# Calculation of weights w_k for both datasets S4 and
+w_k <- intra_correlations_proteins
+
+
+S4_weighted <- S4
+for (i in 1:ncol(S4_weighted)) {
+  S4_weighted[, i] <- S4_weighted[, i] * w_k[i]
+}
+
+F4_weighted <- F4
+for (i in 1:ncol(F4_weighted)) {
+  F4_weighted[, i] <- F4_weighted[, i] * w_k[i]
+}
+
+Correlation_Matrix_Weighted <- cor(t(S4_weighted),t(F4_weighted))
+```
+
+
+Create RANK and calculate the conservation index (CI):
+
+
+```{r, eval = FALSE, echo = TRUE}
+num_patients_w <- nrow(S4_weighted)
+row_ranks_w <- matrix(NA, nrow = num_patients_w, ncol = num_patients_w)
+diagonal_ranks_w <- numeric(num_patients_w)
+
+for (i in 1:num_patients_w) {
+  # Rank the values in the current row
+  row_values_w <- Correlation_Matrix_Weighted[i, ]
+  row_ranks_w[i, ] <- rank(-row_values_w)  # Rank in descending order
+  
+  # Extract rank for the diagonal element
+  diagonal_ranks_w[i] <- row_ranks_w[i, i]
+}
+
+# The summary of diagonal_ranks
+summary(diagonal_ranks_w)
+print(diagonal_ranks_w)
+
+
+#Calculate the conservation index from diagonal ranks
+num_patients_w_rank <- length(diagonal_ranks_w)
+cons_ind_w <- numeric(num_patients_w_rank)
+
+for (i in 1:num_patients_w_rank) {
+  # Calculate the conservation index
+  rank_i <- diagonal_ranks_w[i]
+  cons_ind_w[i] <- 1 - ((rank_i - 1) / (num_patients_w_rank - 1))
+}
+
+# If you want the summary of cons_ind
+summary(cons_ind_w)
+print(cons_ind_w)
+```
+
+
+Check which values of indexed are bigger than 0.7 or = 1 etc.
+
+
+```{r, eval = FALSE, echo = TRUE}
+#Selection of indexes bigger than 0.83 or = 1 etc. 
+index083 <- as.numeric(sum(cons_ind_w <= 0.83)) #least conserved proteomic phenotypes
+index083 <- as.numeric(sum(cons_ind_w >= 1))
+```
+
+
+Plot the weighted conservation index (CI):
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a data frame with the sorted data and corresponding order
+sorted_data_w <- sort(cons_ind_w)
+cons_ind_order_w <- seq_along(sorted_data_w)
+sorted_df_w <- data.frame(cons_ind_order_w, sorted_data_w)
+
+# Create the ggplot with thinner and grey points
+CI_w <- ggplot(sorted_df_w, aes(x = cons_ind_order_w, y = sorted_data_w)) +
+  geom_point(color = "red", size = 1) +  # Adjust size and color here
+  labs(x = "Subject Order on Conservation Index",
+       y = "Weighted Proteotype Conservation Index",
+       title = "Weighted Conservation Index vs. Subject Order") +
+  theme(
+    axis.title.x = element_text(family = "sans", size = 7),  # Apply "sans" font to X-axis title
+    axis.title.y = element_text(family = "sans", size = 7),  # Apply "sans" font to Y-axis title
+    axis.text.x = element_text(family = "sans", size = 7),   # Apply "sans" font to X-axis text
+    axis.text.y = element_text(family = "sans", size = 7)    # Apply "sans" font to Y-axis text
+  ) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  scale_linetype_manual(name = "Conservation Index", values = "solid", breaks = "Conservation Index", labels = c("Conservation Index")) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black") + # Add horizontal line at y = 0
+  theme(legend.position = "none") +
+  theme(text=element_text(size= 7,  family="sans"))
+
+
+CI_w
+  
+# Create a histogram of the cons_ind to check the distributions of cons_ind values
+hist(cons_ind_w, breaks = 20, xlab = "Conservation Index", 
+     main = "Distribution of Conservation Index")
+
+
+#Plotting the two conservation indexed together, one from the first S4-F4 correlation and one from the Weighted correlation
+#cons_ind_w = weighted correlations
+#cons_ind = original S4-F4 First correlation
+
+
+sorted_data <- sort(cons_ind)
+cons_ind_order <- seq_along(sorted_data)
+sorted_df <- data.frame(cons_ind_order, sorted_data)
+
+# Create a data frame with the sorted data and corresponding order for cons_ind_1
+sorted_data_w <- sort(cons_ind_w)
+cons_ind_order_w <- seq_along(sorted_data_w)
+sorted_df_w <- data.frame(cons_ind_order_w, sorted_data_w)
+
+# Create the ggplot with thinner and grey points for cons_ind
+plot <- ggplot(sorted_df_w, aes(x = cons_ind_order_w, y = sorted_data_w)) +
+  geom_point(color = "grey28", size = 1)  # Adjust size and color here
+
+# Add points for cons_ind in black
+plot <- plot +
+  geom_point(aes(x = cons_ind_order_w, y = sorted_data_w), color = "red")
+
+# Create points for cons_ind_1 in red
+plot <- plot +
+  geom_point(aes(x = cons_ind_order, y = sorted_data), color = "black")
+
+# Add labels, title, theme, and horizontal line with "sans" font
+plot_Wp <- plot +
+  labs(
+    x = "Subject Order on Conservation Index",
+    y = "Proteotype Conservation Index",
+    title = ""
+  ) +
+  theme(legend.position = "none") +
+  theme(text=element_text(size= 7,  family="sans")) +
+  scale_linetype_manual(
+    name = "Conservation Index",
+    values = "solid",
+    breaks = "Conservation Index",
+    labels = c("Conservation Index")
+  ) +
+  geom_hline(yintercept = 0, linetype = "solid", color = "black")  # Add horizontal line at y = 0
+
+plot(plot_Wp)
+
+ggsave("plot_Wp_small.pdf", plot = plot_Wp, width = 7.9, height = 7.04, units = "cm", dpi = 900)
+ggsave("plot_Wp_small.svg", plot = plot_Wp, width = 7.9, height = 7.04, units = "cm", dpi = 900, device = "svg")
+
+#Calculating comparison from S4-F4 and weighted
+#where again cons_ind_w = weighted
+#cond_ind = first correlations without weights
+
+
+# Compare values and count
+count_greater_values <- sum(cons_ind_w > cons_ind)
+
+# Print the result
+cat("Number of values in cons_ind_w greater than cons_ind:", count_greater_values, "\n")
+summary(cons_ind)
+
+# Compare values and count
+count_greater_values <- sum(cons_ind > cons_ind_w)
+
+# Print the result
+cat("Number of values in cons_ind greater than cons_ind_w:", count_greater_values, "\n")
+summary(cons_ind)
+```
+
+
+Extract again the diagonal values from the correlation matrix OR Calculate the INTRA-proteotype correlations:
+
+
+```{r, eval = FALSE, echo = TRUE}
+intra_correlations_weighted <- numeric(nrow(S4_weighted))
+
+for (i in 1:nrow(S4_weighted)) {
+  proteotype_t1 <- as.numeric(S4_weighted[i, ])  # Exclude the first column (ID or patient identifier)
+  proteotype_t2 <- as.numeric(F4_weighted[i, ])
+  
+  # Calculate Pearson correlation between proteomic phenotypes at t1 and t2
+  intra_correlations_weighted[i] <- cor(proteotype_t1, proteotype_t2)
+}
+
+# Print the intra-proteotype correlations
+print(intra_correlations_weighted)
+summary(intra_correlations_weighted)
+```
+
+
+Plot only INTRA-correlations for weighted proteomic phenotypes in KORA S4-F4:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a ggplot object - histogram
+plot1_w <- ggplot(data.frame(Correlation = intra_correlations_weighted), aes(x = Correlation)) +
+  geom_histogram(binwidth = 0.1, fill = "red3", color = "black", breaks = seq(-0.25, 1.1, by = 0.1)) +
+  geom_vline(aes(xintercept = median(Correlation)), color = "grey15", linetype = "dashed", size = 1) +
+  labs(x = "Subject Correlations", y = "Frequency") +
+  theme(
+    text = element_text(family = "", size = 7)  # Set font size to 7pt
+  ) +
+  ggtitle("") +
+  theme(
+  axis.title.x = element_text(family = "sans", size = 7),  # Apply "sans" font to X-axis title
+  axis.title.y = element_text(family = "sans", size = 7),  # Apply "sans" font to Y-axis title
+  axis.text.x = element_text(family = "sans", size = 7),   # Apply "sans" font to X-axis text
+  axis.text.y = element_text(family = "sans", size = 7)    # Apply "sans" font to Y-axis text
+) #Intra-Correlations Histogram - Proteins
+
+plot1_w
+```
+
+
+Calculate Quartiles:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Calculate the first quartile (Q1)
+q1_value <- quantile(Correlation_Matrix_Weighted, 0.25, na.rm = TRUE)
+
+# Calculate the third quartile (Q3)
+q3_value <- quantile(Correlation_Matrix_Weighted, 0.75, na.rm = TRUE)
+
+# Calculate the interquartile range (IQR)
+iqr_value <- q3_value - q1_value
+
+# Print the results
+print(paste("Q1:", q1_value))
+print(paste("Q3:", q3_value))
+print(paste("Interquartile Range (IQR):", iqr_value))
+```
+
+
+Remove the diagonal INTRA-correlations values in order to obtain INTER-correlations matrix only (from Correlation_Matrix_Weighted):
+
+
+```{r, eval = FALSE, echo = TRUE}
+diag(Correlation_Matrix_Weighted)=NA
+#Having now NAs in the dataset and drop the values for the graphs
+summary(Correlation_Matrix_Weighted) #here for all columns separately
+
+# Calculate the overall median for all values in the dataframe
+overall_median <- median(unlist(Correlation_Matrix_Weighted), na.rm = TRUE)
+
+# Print the overall median
+print(overall_median)
+```
+
+
+Plot only the INTER-correlations for weighted proteomic phenotypes in KORA S4-F4:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Create a ggplot object
+hist_data <- Correlation_Matrix_Weighted[!is.na(Correlation_Matrix_Weighted)]
+inter_vector <- as.vector(hist_data)
+
+plot2_w <- ggplot(data.frame(Correlation = inter_vector), aes(x = Correlation)) +
+  geom_histogram(binwidth = 0.1, fill = "blue3", color = "black") +
+  geom_vline(aes(xintercept = median(Correlation)), color = "grey15", linetype = "dashed", size = 1) +
+  labs(x = "Subject Correlations", y = "Frequency") +
+  theme(
+    text = element_text(family = "", size = 7)  # Set font size to 7pt
+  ) +
+  ggtitle("") + 
+  theme(
+    axis.title.x = element_text(family = "sans", size = 7),  # Apply "sans" font to X-axis title
+    axis.title.y = element_text(family = "sans", size = 7),  # Apply "sans" font to Y-axis title
+    axis.text.x = element_text(family = "sans", size = 7),   # Apply "sans" font to X-axis text
+    axis.text.y = element_text(family = "sans", size = 7)    # Apply "sans" font to Y-axis text
+  ) #Intra-Correlations Histogram - Proteins
+
+#Weighted Inter-Correlations Histogram
+plot2_w
+```
+
+
+Combine histograms next to each other as two separate pictures:
+
+
+```{r, eval = FALSE, echo = TRUE}
+
+combined_plot <- grid.arrange(plot1_w, plot2_w, ncol = 2)
+print(combined_plot)
+```
+
+
+Create a density plot combination of INTRA and INTER correlations:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Combine all values into a single vector
+all_values_2 <- c(unlist(Correlation_Matrix_Weighted), intra_correlations_weighted)
+
+# Create a density plot with ggplot2
+DP3 <- ggplot() +
+  geom_density(aes(x = all_values_2, fill = "Weighted Inter Correlations Proteotypes"), alpha = 0.5) +
+  geom_density(data = data.frame(values = intra_correlations_weighted), aes(x = values, fill = "Weighted Intra Correlations Proteotypes"), alpha = 0.5) +
+  labs(title = "",
+       x = "Subject Correlations",
+       y = "Density") +
+  scale_fill_manual(values = c("Weighted Inter Correlations Proteotypes" = "blue3", "Weighted Intra Correlations Proteotypes" = "red3")) +
+  theme(legend.position = "none") +
+  theme(text=element_text(size= 7,  family="sans"))
+
+
+DP3
+
+
+ggsave("DP3_small.pdf", plot = DP3, width = 7.84, height = 5.23, units = "cm", dpi = 900)
+ggsave("DP3_small.svg", plot = DP3, width = 7.84, height = 5.23, units = "cm", dpi = 900, device = "svg")
+```
+
+# Additional Analysis/Plots
+
+
+## Principal Component Analysis
+
+
+Conservation index of weighted proteomic phenotypes used for calculation, for KORA S4:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Assuming 'cons_ind' and 'S4' are already defined
+cons_ind_w <- as.data.frame(cons_ind_w)
+
+# First, find the row numbers where cons_ind >= 0.83
+indices_more_than_083 <- which(cons_ind_w$cons_ind_w >= 0.83)
+
+# Second, find the row numbers where cons_ind < 0.83
+indices_less_than_083 <- which(cons_ind_w$cons_ind_w < 0.83)
+
+# Perform PCA for S4
+pca_result <- prcomp(S4, scale. = TRUE)
+
+# Create a data frame of PCA results
+pca_data <- as.data.frame(pca_result$x)
+
+#PCA for PC1 and PC2
+PC_plot_S4_12 <- ggplot(data = pca_data, aes(x = PC1, y = PC2)) +
+  geom_point(col = "black", pch = 16) +  
+  geom_point(data = pca_data[indices_more_than_083, ], aes(x = PC1, y = PC2), col = "black", pch = 16) +  # Highlight points >= 0.83
+  geom_point(data = pca_data[indices_less_than_083, ], aes(x = PC1, y = PC2), col = "red", pch = 16) +  # Highlight points < 0.83
+  labs(x = "Principal Component 1", y = "Principal Component 2", title = "") +
+  #theme_gray() +  # Apply the gray background with white grid lines
+  theme_bw() +
+  theme(panel.border = element_blank()) +
+  theme(text=element_text(size=7,  family="sans"))
+
+# Print the plot
+print(PC_plot_S4_12)
+
+#PCA for PC1 and PC3
+PC_plot_S4_13 <- ggplot(data = pca_data, aes(x = PC1, y = PC3)) +
+  geom_point(col = "black", pch = 16) +  
+  geom_point(data = pca_data[indices_more_than_083, ], aes(x = PC1, y = PC3), col = "black", pch = 16) +  # Highlight points >= 0.83
+  geom_point(data = pca_data[indices_less_than_083, ], aes(x = PC1, y = PC3), col = "red", pch = 16) +  # Highlight points < 0.83
+  labs(x = "Principal Component 1", y = "Principal Component 3", title = "") +
+  theme_gray() +  # Apply the gray background with white grid lines
+  theme_bw() +
+  theme(panel.border = element_blank()) +
+  theme(text=element_text(size=7,  family="sans"))
+
+# Print the plot
+print(PC_plot_S4_13)
+
+
+
+#PCA for PC2 and PC3
+PC_plot_S4_23 <- ggplot(data = pca_data, aes(x = PC2, y = PC3)) +
+  geom_point(col = "black", pch = 16) +  
+  geom_point(data = pca_data[indices_more_than_083, ], aes(x = PC2, y = PC3), col = "black", pch = 16) +  # Highlight points >= 0.83
+  geom_point(data = pca_data[indices_less_than_083, ], aes(x = PC2, y = PC3), col = "red", pch = 16) +  # Highlight points < 0.83
+  labs(x = "Principal Component 2", y = "Principal Component 3", title = "") +
+  theme_gray() +  # Apply the gray background with white grid lines
+  theme_bw() +
+  theme(panel.border = element_blank()) +
+  theme(text=element_text(size=7,  family="sans"))
+
+# Print the plot
+print(PC_plot_S4_23)
+```
+
+
+## Linear Model
+
+Separation of Data into Women vs Men in e.g., KORA S4-F4:
+
+
+```{r, eval = FALSE, echo = TRUE}
+#MEN datasets
+#S4_men 
+#F4_men
+
+# WOMEN datasets
+#S4_women
+#F4_women
+
+#INTRA-correlations calculated between S4_men and F4_men
+# Number of patients
+num_patients_m <- ncol(S4_men)
+# Calculate the INTRA-proteotype (proteomic phenotype) correlations
+intra_correlations_men <- numeric(ncol(S4_men))
+
+for (i in 1:ncol(S4_men)) {
+  proteotype_t1_m <- as.numeric(S4_men[,i])  # Exclude the first column (ID or patient identifier)
+  proteotype_t2_m <- as.numeric(F4_men[,i])
+  
+  # Calculate Pearson correlation between proteomic phenotypes at t1 and t2
+  intra_correlations_men[i] <- cor(proteotype_t1_m, proteotype_t2_m)
+}
+
+# Print the intra-proteotype correlations
+print(intra_correlations_men)
+summary(intra_correlations_men)
+
+#INTRA-correlations between S4_women and F4_women
+
+# Number of patients
+num_patients_wo <- ncol(S4_women)
+# Calculate the INTRA-proteotype correlations
+intra_correlations_women <- numeric(ncol(S4_women))
+
+for (i in 1:ncol(S4_women)) {
+  proteotype_t1_m <- as.numeric(S4_women[,i])  # Exclude the first column (ID or patient identifier)
+  proteotype_t2_m <- as.numeric(F4_women[,i])
+  
+  # Calculate Pearson correlation between proteomic phenotypes at t1 and t2
+  intra_correlations_women[i] <- cor(proteotype_t1_m, proteotype_t2_m)
+}
+
+# Print the intra-proteotype correlations
+print(intra_correlations_women)
+summary(intra_correlations_women)
+
+
+# Set the theme to use Arial font with a size of 7pt for all text
+theme_set(theme_minimal(base_family = "Arial", base_size = 9))
+
+#Plot intra_correlations_women vs intra_correlations_men
+
+LM1 <- ggplot() +
+  geom_point(aes(x = intra_correlations_men, y = intra_correlations_women),
+             pch = 16, col = "blue4") +
+  labs(x = "Pearson Correlations of Protein in Men KORA S4-F4",
+       y = "Pearson Correlations of Proteins in Women KORA S4-F4",
+       title = "") +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "violetred1") +  # Add the red diagonal line
+  theme_minimal() +
+  theme(text=element_text(size=7,  family="sans"))
+
+
+LM1
+
+ggsave("LMS4FF4.pdf", plot = LM1, width = 15, height = 10, units = "cm", dpi = 300)
+ggsave("LMS4FF4.svg", plot = LM1, width = 15, height = 10, units = "cm", dpi = 300, device = "svg")
+```
+
+
+
+## Ranking strategy
+
+Employing an equation that entails summing the position order of the specific protein in KORA S4-F4, KORA F4-FF4 and KORA S4-FF4 based on intra-correlations, and the total was divided by three. The results were rounded appropriately to establish a scale ranging from 1 to 842. Example below:
+
+
+```{r, eval = FALSE, echo = TRUE}
+# Function to calculate the rank
+calculate_rank <- function(protein_number, dataset) {
+  position <- which(dataset$Protein.Number == protein_number)
+  if (length(position) == 0) {
+    return(NA)  # Return NA if the protein number is not found in the dataset
+  }
+  return(position)
+}
+
+# Apply the function to each row in the S4 dataset
+S4_F4$Rank <- apply(S4_F4, 1, function(row) {
+  protein_number <- row['Protein.Number']
+  position_S4 <- calculate_rank(protein_number, S4_F4)
+  position_F4 <- calculate_rank(protein_number, F4_FF4)
+  position_FF4 <- calculate_rank(protein_number, S4_FF4)
+  
+  # If any position is not found, return NA
+  if (any(is.na(c(position_S4, position_F4, position_FF4)))) {
+    return(NA)
+  }
+  
+  # Calculate the rank as the average of the positions
+  rank_average <- (position_S4 + position_F4 + position_FF4) / 3
+  return(rank_average)
+})
+
+
+
+# Data frame is called 'ranking', columns having the ranked intra-correlations for each KORA timepoint 
+
+# Add a new column for row numbers
+ranking$row_number <- seq_len(nrow(ranking))
+
+
+plot_ranking <- ggplot(data = ranking, aes(x = row_number)) +
+  geom_point(aes(y = intra_correlations.S4.F4), color = "#00CED1") +
+  geom_point(aes(y = intra_correlations.F4.FF4), color = "violetred1") +
+  geom_point(aes(y = intra_correlations.S4.FF4), color = "blue4") +
+  labs(x = "Ranking", y = "Intra Correlations", title = "") +
+  xlim(1, 842) +
+  theme_minimal() +
+  theme(text=element_text(size=7,  family="sans"))
+
+
+plot_ranking
+
+ggsave("plot_ranking_2.pdf", plot = plot_ranking, width = 15, height = 10, units = "cm", dpi = 300)
+ggsave("plot_ranking_2.svg", plot = plot_ranking, width = 15, height = 10, units = "cm", dpi = 300, device = "svg")
+loadfonts(device = "pdf")
+```
+
+
+## Sankey Diagram 
+
+
+```{r, eval = FALSE, echo = TRUE}
+data <- data.frame(
+  source = c("HCP", "HCP", "HCP", "HCP", "HCP", "HCP", "HCP", "HCP", "HCP",
+             "LCP", "LCP", "LCP", "LCP", "LCP", "LCP", "LCP", "LCP", "SCP",
+             "SCP", "SCP", "SCP", "SCP", "SCP", "SCP", "SCP"),
+  intermediate = c("HCP", "HCP", "HCP", "LCP", "LCP", "LCP", "SCP", "SCP", "SCP",
+                   "HCP", "HCP", "HCP", "LCP", "LCP", "LCP", "LCP", "LCP", "HCP",
+                   "HCP", "HCP", "LCP", "LCP", "LCP", "SCP", "SCP"),
+  target = c("HCP", "LCP", "SCP", "HCP", "LCP", "SCP", "HCP", "LCP", "SCP",
+             "HCP", "LCP", "SCP", "HCP", "LCP", "SCP", "LCP", "HCP", "HCP",
+             "LCP", "SCP", "HCP", "LCP", "SCP", "LCP", "SCP"),
+  value = c(142, 22, 131, 10, 14, 16, 237, 12, 159, 36, 15, 12, 8, 1, 8, 22,
+            22, 171, 7, 161, 15, 16, 5, 156, 606)
+)
+
+
+# Assuming your dataframe is called 'df' and the column you want to rename is 'old_column_name'
+data <- data %>% rename(Participants = value)
+
+
+# Set the theme to use Arial font with a size of 7pt for all text
+theme_set(theme_minimal(base_family = "Arial", base_size = 7))
+
+
+sankey <- ggplot(data = data,
+                 aes(axis1 = source, axis2 = intermediate, axis3 = target, y = Participants)) +
+  scale_x_discrete(limits = c("S4-F4", "F4-FF4", "S4-FF4")) +
+  xlab("Timepoint") +
+  geom_alluvium(aes(fill = intermediate)) +
+  geom_stratum(aes(fill = intermediate)) +
+  geom_text(stat = "stratum", aes(label = after_stat(stratum), fontface = "bold"), size = 3.5) + # Make text bold
+  scale_fill_manual(values = c(HCP = "violetred3", LCP = "grey43", SCP = "steelblue"),
+                    na.value = NA, guide = "none")+
+  theme(text=element_text(size=7,  family="sans"))
+
+sankey
+
+ggsave("sankey_plot_2.pdf", plot = sankey, width = 15, height = 10, units = "cm", dpi = 300)
+ggsave("sankey_plot_2.svg", plot = sankey, width = 15, height = 10, units = "cm", dpi = 300, device = "svg")
+```
+
+
+## Barplot
+
+
+```{r, eval = FALSE, echo = TRUE}
+#Data to plot
+data <- data.frame(
+  Sex = c("Women", "Women", "Women", "Women", "Men", "Men", "Men", "Men"),
+  Age = c("Age 25-44", "Age 45-55", "Age 56-64","Age 65+", "Age 25-44", "Age 45-55", "Age 56-64","Age 65+"),
+  Weighted_CI = c(80.8,	64.2,	71.8,	70.1,	76.7,	70.9,	69.2,	67)
+  
+)
+# # Reorder Age based on Gender
+data$Age <- factor(data$Age, levels = c("Age 25-44", "Age 45-55", "Age 56-64","Age 65+"), 
+                   ordered = TRUE)
+#65.4, 50, 50.6, 61.1, 53.8, 48.2
+
+
+# Set the theme to use Arial font with a size of 7pt for all text
+theme_set(theme_minimal(base_family = "Arial", base_size = 9))
+
+
+# Plot the data with enhanced aesthetics, adjusted y-axis limit, and legend moved to the side
+graph <- ggplot(data, aes(x = Age, y = Weighted_CI, fill = Sex)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8), width = 0.6, color = "black", linewidth = 0.5) +
+  labs(x = "Age Group", y = "Conservation Index (%)", fill = "Sex") +
+  ggtitle("") +
+  theme_minimal() +
+  scale_fill_manual(values = c("Women" = "violetred3", "Men" = "steelblue")) +
+  coord_cartesian(ylim = c(0, 80)) + # Adjusting the y-axis limits
+  theme(text=element_text(size=7,  family="sans"))
+
+graph
+
+
+ggsave("bar_plot_sex_2_small.pdf", plot = graph, width = 14.23, height = 9.48, units = "cm", dpi = 900)
+ggsave("bar_plot_sex_2_small.svg", plot = graph, width = 14.23, height = 9.48, units = "cm", dpi = 900, device = "svg")
+```
+
